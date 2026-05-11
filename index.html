@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>校園碳足跡解謎 RPG - 拯救 2050</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/framer-motion/10.12.16/framer-motion.umd.min.js"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans TC', 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+            margin: 0;
+            height: 100vh;
+        }
+
+        .pixel-border {
+            border: 4px solid #4ade80;
+            box-shadow: 0 0 15px rgba(74, 222, 128, 0.3);
+        }
+
+        .hp-gradient {
+            background: linear-gradient(90deg, #ef4444 0%, #22c55e 100%);
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .shake-effect {
+            animation: shake 0.2s ease-in-out 0s 2;
+        }
+
+        .scan-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: .5; transform: scale(1.1); }
+        }
+
+        .bg-overlay {
+            background: linear-gradient(180deg, rgba(15, 23, 42, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%);
+        }
+
+        .scene-transition {
+            transition: all 0.5s ease-in-out;
+        }
+
+        /* 隱藏捲軸 */
+        ::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center">
+
+    <div id="game-app" class="relative w-full max-w-2xl h-[90vh] bg-slate-900 overflow-hidden shadow-2xl md:rounded-3xl border-2 border-slate-700 flex flex-col">
+        
+        <!-- 頂部狀態列 -->
+        <div id="status-bar" class="hidden absolute top-0 left-0 w-full z-50 p-4 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex flex-col gap-2">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-400">HP 心力值</span>
+                    <div class="w-32 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+                        <div id="hp-bar" class="h-full bg-green-500 transition-all duration-300" style="width: 100%;"></div>
+                    </div>
+                    <span id="hp-text" class="text-xs font-mono text-green-400">100/100</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-400">淨零進度</span>
+                    <div class="w-24 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+                        <div id="progress-bar" class="h-full bg-blue-500 transition-all duration-300" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="current-location" class="text-xs text-blue-400 font-bold flex items-center gap-1">
+                📍 掃描校園中...
+            </div>
+        </div>
+
+        <!-- 遊戲主畫面容器 -->
+        <div id="scene-container" class="relative flex-1 w-full h-full">
+            <!-- 這裡會由 JS 動態生成內容 -->
+        </div>
+
+        <div id="custom-modal" class="hidden absolute inset-0 z-[100] flex items-center justify-center p-6 bg-slate-950/90 backdrop-blur-sm">
+            <div class="bg-slate-800 w-full max-w-sm rounded-2xl border-2 border-blue-500 p-6 flex flex-col gap-4 shadow-2xl transform scale-105 transition-transform">
+                <div id="modal-icon" class="text-4xl text-center">📡</div>
+                <h2 id="modal-title" class="text-xl font-bold text-center text-white">發現異常碳排！</h2>
+                <p id="modal-desc" class="text-slate-300 text-center text-sm leading-relaxed">偵測到能源浪費，請協助解除危機以挽救 2050 年的校園。</p>
+                <div id="modal-options" class="flex flex-col gap-2 mt-2">
+                    <!-- 選項按鈕會在這裡生成 -->
+                </div>
+                <div id="modal-feedback" class="hidden text-center p-3 rounded-lg text-sm font-bold">
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const gameState = {
+            hp: 100,
+            maxHp: 100,
+            progress: 0,
+            solvedCount: 0,
+            totalTasks: 5,
+            currentScene: 'start',
+            solvedList: [],
+            isGameOver: false
+        };
+
+        const scenes = {
+            '520教室': {
+                id: 'classroom',
+                bg: 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?q=80&w=1000&auto=format&fit=crop',
+                issue: '無人時未關閉電源與冷氣',
+                task: '這間 520 教室剛上完課，燈火通明且冷氣全開。該如何減少碳排放？',
+                options: [
+                    { text: '等到警衛巡邏再來關', score: -25, correct: false, feedback: '太慢了！這段時間會產生大量虛耗電力。' },
+                    { text: '離開最後一人隨手關閉電源', score: 0, correct: true, feedback: '正確！養成隨手關燈習慣是節能第一步。' },
+                    { text: '將溫度調到 16 度加速冷房', score: -25, correct: false, feedback: '錯誤！這會讓電力消耗劇增。' }
+                ]
+            },
+            '學生宿舍': {
+                id: 'dorm',
+                bg: 'https://images.unsplash.com/photo-1555854817-5b2147a52d44?q=80&w=1000&auto=format&fit=crop',
+                issue: '待機耗電與漏水處理',
+                task: '宿舍飲水機一直在漏水，且電腦螢幕沒人使用卻亮著。',
+                options: [
+                    { text: '通報修繕並關閉閒置螢幕', score: 0, correct: true, feedback: '沒錯！主動通報與減少待機電力能顯著減碳。' },
+                    { text: '這不關我的事，學校會處理', score: -25, correct: false, feedback: '冷漠會讓能源繼續乾涸。' },
+                    { text: '在漏水處放臉盆接水澆花', score: -25, correct: false, feedback: '雖然有利用，但未解決根本漏水碳排問題。' }
+                ]
+            },
+            '綠園福利社': {
+                id: 'canteen',
+                bg: 'https://images.unsplash.com/photo-1534422298391-e4f8c170db0a?q=80&w=1000&auto=format&fit=crop',
+                issue: '食物浪費與一次性餐具',
+                task: '福利社垃圾桶充滿了未吃完的剩食與塑膠袋。',
+                options: [
+                    { text: '多買幾袋，塑膠袋很便宜', score: -25, correct: false, feedback: '塑膠污染是海洋的噩夢！' },
+                    { text: '全部倒入廚餘回收桶即可', score: -25, correct: false, feedback: '重點應是減少產生，而非事後處理。' },
+                    { text: '推行光盤行動並自備購物袋', score: 0, correct: true, feedback: '棒極了！從源頭減量才是淨零核心。' }
+                ]
+            },
+            '圖書館': {
+                id: 'library',
+                bg: 'https://images.unsplash.com/photo-1521587760476-6c12a4b040da?q=80&w=1000&auto=format&fit=crop',
+                issue: '大量廢紙資源浪費',
+                task: '影印機旁堆滿了只印了一面的廢紙。',
+                options: [
+                    { text: '直接當成一般垃圾丟棄', score: -25, correct: false, feedback: '紙張生產過程消耗極多水資源與森林。' },
+                    { text: '收集背面潔淨處作為草稿紙', score: 0, correct: true, feedback: '聰明！延長資源壽命能有效固碳。' },
+                    { text: '把它燒掉發電', score: -25, correct: false, feedback: '燃燒過程會排放大量二氧化碳！' }
+                ]
+            },
+            '停車場': {
+                id: 'parking',
+                bg: 'https://images.unsplash.com/photo-1573348722427-f1d6819fdf98?q=80&w=1000&auto=format&fit=crop',
+                issue: '機車怠速未熄火',
+                task: '在停車場等朋友時，機車引擎一直發動著。',
+                options: [
+                    { text: '為了隨時出發，不熄火沒關係', score: -25, correct: false, feedback: '怠速一分鐘產生的碳排足以污染大量空氣。' },
+                    { text: '立刻熄火，減少空轉排煙', score: 0, correct: true, feedback: '沒錯！超過三分鐘應強制熄火。' },
+                    { text: '催油門保持引擎溫度', score: -25, correct: false, feedback: '這完全是在加速毀滅地球！' }
+                ]
+            }
+        };
+
+        const app = document.getElementById('game-app');
+        const sceneContainer = document.getElementById('scene-container');
+        const statusBar = document.getElementById('status-bar');
+        const hpBar = document.getElementById('hp-bar');
+        const hpText = document.getElementById('hp-text');
+        const progressBar = document.getElementById('progress-bar');
+        const modal = document.getElementById('custom-modal');
+
+        function renderScene() {
+            if (gameState.currentScene === 'start') {
+                renderStartScreen();
+            } else if (gameState.currentScene === 'map') {
+                renderMap();
+            } else if (gameState.currentScene === 'gameOver') {
+                renderGameOver();
+            } else if (gameState.currentScene === 'victory') {
+                renderVictory();
+            }
+        }
+
+        function renderStartScreen() {
+            statusBar.classList.add('hidden');
+            sceneContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-[url('https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?q=80&w=1000&auto=format&fit=crop')] bg-cover bg-center">
+                    <div class="bg-slate-900/80 p-8 rounded-3xl border-2 border-red-500 backdrop-blur-md">
+                        <div class="text-red-500 font-black text-4xl mb-4 tracking-tighter">RED ALERT: 2050</div>
+                        <p class="text-slate-200 mb-8 leading-relaxed">
+                            來自未來的緊急通訊：<br>
+                            「2050 年的校園已陷入極端氣候...<br>
+                            我們需要你回到現在，找出那些隱藏的高碳排源頭。<br>
+                            校園的未來，掌握在你手中。」
+                        </p>
+                        <button onclick="startGame()" class="px-8 py-4 bg-green-500 hover:bg-green-400 text-slate-900 font-black rounded-full transition-all transform hover:scale-105 active:scale-95 shadow-lg">
+                            接受任務：啟動淨零計畫
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMap() {
+            statusBar.classList.remove('hidden');
+            let locationsHtml = '';
+            
+            Object.keys(scenes).forEach(name => {
+                const isSolved = gameState.solvedList.includes(name);
+                locationsHtml += `
+                    <div onclick="${isSolved ? '' : `enterScene('${name}')`}" 
+                        class="group relative flex items-center p-4 rounded-2xl border-2 transition-all cursor-pointer ${isSolved ? 'border-green-500/50 bg-green-500/10 grayscale' : 'border-slate-700 bg-slate-800 hover:border-blue-400 hover:bg-slate-700'}">
+                        <div class="w-12 h-12 flex items-center justify-center bg-slate-700 rounded-xl mr-4 group-hover:scale-110 transition-transform">
+                            ${isSolved ? '✅' : '🔍'}
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-bold ${isSolved ? 'text-green-400' : 'text-white'}">${name}</h3>
+                            <p class="text-xs text-slate-400">${isSolved ? '已解除碳排危機' : '偵測到異常排放點'}</p>
+                        </div>
+                        ${!isSolved ? '<div class="scan-pulse w-3 h-3 bg-red-500 rounded-full"></div>' : ''}
+                    </div>
+                `;
+            });
+
+            sceneContainer.innerHTML = `
+                <div class="p-6 pt-24 overflow-y-auto h-full flex flex-col gap-4">
+                    <h2 class="text-xl font-black text-blue-400 mb-2">校園掃描地圖</h2>
+                    ${locationsHtml}
+                </div>
+            `;
+        }
+
+        function startGame() {
+            gameState.currentScene = 'map';
+            renderScene();
+        }
+
+        function enterScene(name) {
+            const scene = scenes[name];
+            document.getElementById('current-location').innerText = `📍 目前位置：${name}`;
+            
+            // 顯示掃描視窗
+            modal.classList.remove('hidden');
+            document.getElementById('modal-title').innerText = `【${name}】掃描結果`;
+            document.getElementById('modal-desc').innerText = scene.task;
+            document.getElementById('modal-icon').innerText = '⚠️';
+            
+            const optionsContainer = document.getElementById('modal-options');
+            optionsContainer.innerHTML = '';
+            document.getElementById('modal-feedback').classList.add('hidden');
+
+            scene.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "w-full p-3 bg-slate-700 hover:bg-blue-600 rounded-xl text-sm font-bold text-left transition-colors border border-slate-600";
+                btn.innerText = opt.text;
+                btn.onclick = () => handleAnswer(name, opt);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(sceneName, option) {
+            const feedback = document.getElementById('modal-feedback');
+            feedback.classList.remove('hidden');
+            feedback.innerText = option.feedback;
+            
+            if (option.correct) {
+                feedback.className = "text-center p-3 rounded-lg text-sm font-bold bg-green-500/20 text-green-400";
+                setTimeout(() => {
+                    solveTask(sceneName);
+                    closeModal();
+                }, 1500);
+            } else {
+                feedback.className = "text-center p-3 rounded-lg text-sm font-bold bg-red-500/20 text-red-400";
+                updateHP(option.score);
+                triggerShake();
+                
+                if (gameState.hp <= 0) {
+                    setTimeout(() => {
+                        closeModal();
+                        gameState.currentScene = 'gameOver';
+                        renderScene();
+                    }, 1000);
+                }
+            }
+        }
+
+        function updateHP(amount) {
+            gameState.hp += amount;
+            if (gameState.hp < 0) gameState.hp = 0;
+            if (gameState.hp > 100) gameState.hp = 100;
+            
+            const percentage = (gameState.hp / gameState.maxHp) * 100;
+            hpBar.style.width = percentage + '%';
+            hpText.innerText = `${gameState.hp}/100`;
+            
+            // 變色
+            if (percentage < 30) hpBar.className = "h-full bg-red-500 transition-all duration-300";
+            else if (percentage < 60) hpBar.className = "h-full bg-yellow-500 transition-all duration-300";
+            else hpBar.className = "h-full bg-green-500 transition-all duration-300";
+        }
+
+        function triggerShake() {
+            app.classList.add('shake-effect');
+            setTimeout(() => app.classList.remove('shake-effect'), 400);
+        }
+
+        function solveTask(name) {
+            if (!gameState.solvedList.includes(name)) {
+                gameState.solvedList.push(name);
+                gameState.solvedCount++;
+                gameState.progress = (gameState.solvedCount / gameState.totalTasks) * 100;
+                progressBar.style.width = gameState.progress + '%';
+                
+                if (gameState.solvedCount >= gameState.totalTasks) {
+                    gameState.currentScene = 'victory';
+                    renderScene();
+                } else {
+                    renderMap();
+                }
+            }
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+
+        function renderGameOver() {
+            statusBar.classList.add('hidden');
+            sceneContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-slate-950">
+                    <div class="text-6xl mb-6">💀</div>
+                    <h1 class="text-4xl font-black text-red-500 mb-4">任務失敗</h1>
+                    <p class="text-slate-400 mb-8">
+                        你的行動力已耗盡... 2050 年的校園最終還是沒能逃過能源枯竭的命運。
+                    </p>
+                    <button onclick="resetGame()" class="px-8 py-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-full transition-all">
+                        重啟時間線
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderVictory() {
+            statusBar.classList.add('hidden');
+            sceneContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full p-8 text-center bg-[url('https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?q=80&w=1000&auto=format&fit=crop')] bg-cover">
+                    <div class="bg-white/90 p-8 rounded-3xl border-4 border-green-500 backdrop-blur-md text-slate-900 shadow-[0_0_50px_rgba(34,197,94,0.5)]">
+                        <div class="text-6xl mb-4">🌳</div>
+                        <h1 class="text-3xl font-black text-green-600 mb-2">校園拯救成功！</h1>
+                        <p class="text-slate-700 font-bold mb-6">
+                            2050 年的學生傳來了感謝：<br>
+                            「空氣變清新了，校園重現了生機！」
+                        </p>
+                        
+                        <div class="bg-green-100 p-4 rounded-2xl border-2 border-green-300 mb-8 flex flex-col items-center animate-bounce">
+                            <span class="text-4xl mb-2">🏆</span>
+                            <span class="text-green-800 font-black">榮譽勳章</span>
+                            <span class="text-green-700 text-sm mt-1">恭喜您已成為本校的淨零綠生活大使！</span>
+                        </div>
+
+                        <button onclick="resetGame()" class="px-8 py-3 bg-green-600 text-white font-black rounded-full hover:bg-green-700 transition-transform active:scale-95">
+                            再次挑戰
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function resetGame() {
+            gameState.hp = 100;
+            gameState.progress = 0;
+            gameState.solvedCount = 0;
+            gameState.solvedList = [];
+            gameState.currentScene = 'start';
+            updateHP(0);
+            progressBar.style.width = '0%';
+            renderScene();
+        }
+
+        // 初始化遊戲
+        window.onload = () => {
+            renderScene();
+        };
+
+    </script>
+</body>
+</html>
